@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Eval: render-blocking CSS</title>
+  <!-- PLANTED BUG: a slow stylesheet in <head> blocks the first paint of the text below. -->
+  <link rel="stylesheet" href="/slow/style.css?delay=2500">
+</head>
+<body>
+  <h1>Welcome to the store</h1>
+  <p>This page is plain text. Nothing has to download before it can be shown, except the stylesheet above,
+     which arrives 2.5 seconds late and blocks rendering until it does.</p>
+</body>
+</html>

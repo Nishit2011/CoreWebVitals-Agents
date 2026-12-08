@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Eval: heavy click handler</title>
+  <style>body { font-family: sans-serif; padding: 16px; } button { font-size: 18px; padding: 12px 20px; }</style>
+</head>
+<body>
+  <h1>Running shoe</h1>
+  <p>Lightweight, breathable, built for long distances.</p>
+  <button id="add-to-bag">Add to Bag</button>
+  <p id="status"></p>
+  <script>
+    // PLANTED BUG: the click handler blocks the main thread for 300 ms before updating the page.
+    document.getElementById("add-to-bag").addEventListener("click", () => {
+      const start = performance.now();
+      while (performance.now() - start < 300) {} // pretend to recalculate the whole cart synchronously
+      document.getElementById("status").textContent = "Added to your bag.";
+    });
+  </script>
+</body>
+</html>

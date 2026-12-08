@@ -13,7 +13,8 @@ export const SPECIALISTS = {
   LCP: {
     maxTurns: 2, // no tools: read the facts, answer
     playbook: `You diagnose Largest Contentful Paint (LCP) only. Threshold 2500 ms, poor above 4000 ms.
-Facts: field.LCP (real-user p75 ms, null if CrUX has no data); lab.lcp {valueMs, element, isImage, imageUrl, subpartsMs}; lab.failedInsights.
+Facts: field.LCP (real-user p75 ms, null if CrUX has no data); lab.lcp {valueMs, element, isImage, imageUrl, imageDiscovery, subpartsMs}; lab.failedInsights.
+0. For an image LCP, check lab.lcp.imageDiscovery first. notLazyLoaded: false means the LCP image has loading="lazy": always name this as a root cause, because it delays the request. inInitialHtml: false means the image is not in the HTML (CSS background or injected by JS). fetchpriorityHigh: false means it could load sooner with fetchpriority="high".
 1. The largest sub-part is the likely cause:
    - ttfb: slow server, service worker startup, redirects, no CDN/edge caching
    - loadDelay: LCP image discovered late (lazy-loaded, CSS background, injected by JS, no preload or fetchpriority="high")

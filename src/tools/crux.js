@@ -1,6 +1,8 @@
 const FORM = { mobile: "PHONE", desktop: "DESKTOP" };
 
 export async function getFieldData(url, device = "mobile") {
+  // CrUX only knows public sites; local test pages (evals) have no field data.
+  if (["localhost", "127.0.0.1"].includes(new URL(url).hostname)) return null;
   const res = await fetch(
     `https://chromeuxreport.googleapis.com/v1/records:queryRecord?key=${process.env.CRUX_API_KEY}`,
     { method: "POST", headers: { "Content-Type": "application/json" },

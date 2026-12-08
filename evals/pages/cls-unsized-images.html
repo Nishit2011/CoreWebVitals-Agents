@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Eval: unsized images</title>
+  <style>body { font-family: sans-serif; margin: 0; padding: 16px; } img { max-width: 100%; display: block; }</style>
+</head>
+<body>
+  <h1>Product news</h1>
+  <!-- PLANTED BUG: images without width/height arrive late and push the text below them down. -->
+  <img src="/slow/photo.svg?delay=1200" alt="Product photo">
+  <p>Our new range is here. Read on for details about sizes, colours and delivery times.</p>
+  <img src="/slow/photo.svg?delay=1800&amp;n=2" alt="Second photo">
+  <p>Free delivery on orders over 50. Returns are free within 30 days.</p>
+</body>
+</html>

@@ -5,7 +5,8 @@
   "main": "index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
-    "report": "vite --config ui/vite.config.js"
+    "report": "vite --config ui/vite.config.js",
+    "evals": "node evals/run.js"
   },
   "repository": {
     "type": "git",

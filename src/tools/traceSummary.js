@@ -5,6 +5,13 @@ polyfillDOMRect(); // trace_engine expects the browser's DOMRect
 
 const ms = (us) => Math.round(us / 1000); // trace timestamps are in microseconds
 
+// For an image LCP: the three things that make it load early. false = a likely cause of load delay.
+const discovery = (c) => c && {
+  inInitialHtml: c.requestDiscoverable?.value ?? null,
+  notLazyLoaded: c.eagerlyLoaded?.value ?? null,
+  fetchpriorityHigh: c.priorityHinted?.value ?? null,
+};
+
 // Turn raw trace events into a small set of facts. The LLM never sees the events.
 export async function summarizeTrace(traceEvents, describeNode = async () => null) {
   const model = Trace.TraceModel.Model.createWithAllHandlers();
@@ -23,6 +30,7 @@ export async function summarizeTrace(traceEvents, describeNode = async () => nul
     element: await describeNode(lcpI?.lcpEvent?.args?.data?.nodeId),
     isImage: Boolean(lcpI?.lcpRequest),
     imageUrl: lcpI?.lcpRequest?.args?.data?.url ?? null,
+    imageDiscovery: discovery(insights.LCPDiscovery?.checklist),
     subpartsMs: { ttfb: part(sp.ttfb), loadDelay: part(sp.loadDelay), loadDuration: part(sp.loadDuration), renderDelay: part(sp.renderDelay) },
   };
 

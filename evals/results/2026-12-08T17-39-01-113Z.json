@@ -1,0 +1,75 @@
+{
+  "passed": 4,
+  "total": 4,
+  "costUsd": 0.31939190000000006,
+  "results": [
+    {
+      "case": "lcp-lazy-hero",
+      "metric": "LCP",
+      "planted": "LCP hero image has loading=\"lazy\"",
+      "seconds": 20,
+      "pass": true,
+      "checks": {
+        "flagged": true,
+        "labSource": true,
+        "rightCause": true
+      },
+      "value": 3161,
+      "rating": "needs-improvement",
+      "confidence": "medium",
+      "rootCause": "The LCP image (IMG.hero) has loading=\"lazy\" and lacks fetchpriority=\"high\", so its request is deprioritized. The image download itself is also slow: load duration is 2463 ms of the 3161 ms LCP.",
+      "costUsd": 0.0856329
+    },
+    {
+      "case": "lcp-render-blocking",
+      "metric": "LCP",
+      "planted": "slow stylesheet in <head> blocks rendering",
+      "seconds": 21,
+      "pass": true,
+      "checks": {
+        "flagged": true,
+        "labSource": true,
+        "rightCause": true
+      },
+      "value": 3176,
+      "rating": "needs-improvement",
+      "confidence": "high",
+      "rootCause": "Render-blocking resources delay the render of the text LCP element (H1). Render delay is 2612 ms of the 3176 ms LCP (about 82%). Because the LCP is text, there is no image load delay or load duration. The page is painted late because render-blocking CSS/JS in a critical request chain must finish first.",
+      "costUsd": 0.073772
+    },
+    {
+      "case": "cls-unsized-images",
+      "metric": "CLS",
+      "planted": "images without width/height load late",
+      "seconds": 21,
+      "pass": true,
+      "checks": {
+        "flagged": true,
+        "labSource": true,
+        "rightCause": true
+      },
+      "value": 0.1313,
+      "rating": "needs-improvement",
+      "confidence": "high",
+      "rootCause": "Images without width/height or a CSS aspect-ratio load late and push the paragraph text below them down. The largest shift (score 0.1051 at 1875 ms) comes from the unsized image http://localhost:4173/slow/photo.svg?delay=1200. That one shift is enough to push lab CLS (0.1313) past the 0.1 threshold. A second unsized image (photo.svg?delay=1800&n=2) adds 0.0263 at 2461 ms.",
+      "costUsd": 0.0796331
+    },
+    {
+      "case": "inp-heavy-click",
+      "metric": "INP",
+      "planted": "\"Add to Bag\" click handler blocks for 300 ms",
+      "seconds": 28,
+      "pass": true,
+      "checks": {
+        "flagged": true,
+        "labSource": true,
+        "rightCause": true
+      },
+      "value": 344,
+      "rating": "needs-improvement",
+      "confidence": "high",
+      "rootCause": "The click handler on the 'Add to Bag' button (#add-to-bag) does too much synchronous work. Event handler processing takes 313 ms of the 344 ms interaction, which blocks the main thread and delays the next paint.",
+      "costUsd": 0.0803539
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Eval: lazy-loaded hero image</title>
+  <style>body { font-family: sans-serif; margin: 0; } .hero { width: 100%; height: auto; display: block; } p { padding: 0 16px; }</style>
+</head>
+<body>
+  <!-- PLANTED BUG: the LCP hero image is lazy-loaded, so the browser only requests it after layout. -->
+  <img class="hero" src="/slow/hero.jpg?delay=1200" loading="lazy" width="1200" height="800" alt="Summer sale">
+  <p>Summer sale. Everything must go.</p>
+</body>
+</html>
