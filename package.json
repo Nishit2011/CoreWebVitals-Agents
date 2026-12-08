@@ -20,7 +20,9 @@
   "type": "module",
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "^0.3.337",
+    "@paulirish/trace_engine": "^0.0.70",
     "dotenv": "^18.0.10",
+    "puppeteer": "^26.0.0",
     "zod": "^4.6.7"
   }
 }
