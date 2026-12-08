@@ -4,7 +4,8 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "report": "vite --config ui/vite.config.js"
   },
   "repository": {
     "type": "git",
@@ -24,5 +25,11 @@
     "dotenv": "^18.0.10",
     "puppeteer": "^26.0.0",
     "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^6.3.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "vite": "^8.4.2"
   }
 }

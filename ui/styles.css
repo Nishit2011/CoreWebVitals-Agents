@@ -1,0 +1,29 @@
+* { box-sizing: border-box; }
+body { margin: 0; font: 15px/1.5 system-ui, sans-serif; color: #1f2328; background: #f6f8fa; }
+.layout { display: grid; grid-template-columns: 280px 1fr; min-height: 100vh; }
+aside { background: #fff; border-right: 1px solid #d0d7de; padding: 16px; }
+aside h2 { font-size: 14px; text-transform: uppercase; color: #656d76; margin: 0 0 12px; }
+.item { display: block; width: 100%; text-align: left; padding: 10px; margin-bottom: 6px; border: 1px solid #d0d7de; border-radius: 6px; background: #fff; cursor: pointer; font: inherit; }
+.item span { display: block; font-size: 12px; }
+.item.active { border-color: #0969da; background: #ddf4ff; }
+.item.rejected { cursor: default; border-color: #cf222e; color: #cf222e; font-size: 12px; word-break: break-all; }
+main { padding: 24px 32px; }
+header h1 { margin: 0; font-size: 22px; word-break: break-all; }
+.muted { color: #656d76; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; margin-top: 16px; }
+.card { background: #fff; border: 1px solid #d0d7de; border-top: 4px solid #8c959f; border-radius: 8px; padding: 16px 20px; }
+.card.good { border-top-color: #1a7f37; }
+.card.needs-improvement { border-top-color: #bf8700; }
+.card.poor { border-top-color: #cf222e; }
+.head { display: flex; justify-content: space-between; align-items: center; }
+.head h2 { margin: 0; }
+.badge { font-size: 12px; font-weight: 600; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; background: #eaeef2; }
+.good .badge { background: #dafbe1; color: #1a7f37; }
+.needs-improvement .badge { background: #fff8c5; color: #7d4e00; }
+.poor .badge { background: #ffebe9; color: #cf222e; }
+.value { font-size: 28px; font-weight: 600; margin: 8px 0 0; }
+.value .muted { font-size: 15px; font-weight: 400; }
+.card h3 { font-size: 13px; text-transform: uppercase; color: #656d76; margin: 16px 0 4px; }
+.card ul { padding-left: 18px; margin: 0; }
+.card li { margin-bottom: 4px; }
+.card p, .card li { overflow-wrap: anywhere; }

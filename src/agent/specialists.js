@@ -1,14 +1,13 @@
 import { query } from "@anthropic-ai/claude-agent-sdk";
-import { MetricDiagnosis } from "../schema/diagnosis.js";
+import { z } from "zod";
+import { SpecialistAnswer } from "../schema/diagnosis.js";
 
-// Shared rules for every specialist's final answer: one MetricDiagnosis object.
+// Shared rules for every specialist's final answer. Value, source, threshold and rating are set by code.
 const output = (metric) => `
+facts.measured holds the ${metric} value, its source (field or lab) and its rating, all computed by code. Do not contradict them.
 Final answer: ONLY one JSON object, no prose, with this shape:
-{"metric": "${metric}", "value": number|null, "source": "lab"|"field", "threshold": number,
- "rating": "good"|"needs-improvement"|"poor"|"unknown", "rootCause": string, "evidence": [string],
- "fix": string, "confidence": "low"|"medium"|"high"}
-Use the field value when it is not null (source "field"); otherwise use the lab value (source "lab").
-Rating: good <= threshold, poor above the poor limit, needs-improvement in between. Never invent evidence.`;
+{"rootCause": string, "evidence": [string], "fix": string, "confidence": "low"|"medium"|"high"}
+Never invent evidence.`;
 
 export const SPECIALISTS = {
   LCP: {
@@ -48,27 +47,15 @@ Always state in the evidence whether the value came from field or lab.`,
   },
 };
 
-// Run one specialist over its slice of the facts. Returns its validated diagnosis and what it cost.
-export async function runSpecialist(metric, facts, { mcpServers = {}, allowedTools = [], disallowedTools = [] } = {}) {
-  const spec = SPECIALISTS[metric];
+// One query() call. Returns the final text and what it cost.
+async function ask(prompt, options) {
   const started = Date.now();
   let text = "";
-  let usage = null;
-  for await (const msg of query({
-    prompt: `Facts, pre-digested by code:\n${JSON.stringify(facts)}`,
-    options: {
-      systemPrompt: spec.playbook + "\n" + output(metric),
-      tools: [], // no built-in Claude Code tools (Bash, Read, ...): only our MCP tools, if any
-      mcpServers,
-      allowedTools,
-      disallowedTools,
-      maxTurns: spec.maxTurns,
-    },
-  })) {
+  let usage = { turns: 0, inputTokens: 0, outputTokens: 0, costUsd: 0, seconds: 0 };
+  for await (const msg of query({ prompt, options })) {
     if (msg.type === "result") {
       const u = msg.usage ?? {};
       usage = {
-        metric,
         turns: msg.num_turns,
         inputTokens: (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0),
         outputTokens: u.output_tokens ?? 0,
@@ -78,6 +65,58 @@ export async function runSpecialist(metric, facts, { mcpServers = {}, allowedToo
       if (msg.subtype === "success") text = msg.result;
     }
   }
+  return { text, usage };
+}
+
+// Pull the JSON object out of the text and check it. Returns { answer } or { error } (never throws).
+export function parseAnswer(text) {
   const json = text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1);
-  return { diagnosis: MetricDiagnosis.parse(JSON.parse(json)), usage };
+  let data;
+  try {
+    data = JSON.parse(json);
+  } catch (e) {
+    return { error: `Not valid JSON: ${e.message}` };
+  }
+  const result = SpecialistAnswer.safeParse(data);
+  return result.success ? { answer: result.data } : { error: z.prettifyError(result.error) };
+}
+
+const sum = (a, b) => ({
+  turns: a.turns + b.turns, inputTokens: a.inputTokens + b.inputTokens, outputTokens: a.outputTokens + b.outputTokens,
+  costUsd: a.costUsd + b.costUsd, seconds: a.seconds + b.seconds,
+});
+
+// Run one specialist over its slice of the facts.
+// A bad answer gets one retry with the exact validation error; a second bad answer throws.
+export async function runSpecialist(metric, facts, { mcpServers = {}, allowedTools = [], disallowedTools = [] } = {}) {
+  const spec = SPECIALISTS[metric];
+  const systemPrompt = spec.playbook + "\n" + output(metric);
+
+  const first = await ask(`Facts, pre-digested by code:\n${JSON.stringify(facts)}`, {
+    systemPrompt,
+    tools: [], // no built-in Claude Code tools (Bash, Read, ...): only our MCP tools, if any
+    mcpServers,
+    allowedTools,
+    disallowedTools,
+    maxTurns: spec.maxTurns,
+  });
+  let usage = { metric, retried: false, ...first.usage };
+  let parsed = parseAnswer(first.text);
+
+  if (parsed.error) {
+    // The retry only fixes the format: no tools, one turn, the earlier answer and the error as input.
+    const retry = await ask(
+      `Your previous answer was rejected by the schema check.\n\nError:\n${parsed.error}\n\nPrevious answer:\n${first.text}\n\nReturn the corrected JSON object only.`,
+      { systemPrompt, tools: [], maxTurns: 1 }
+    );
+    usage = { metric, retried: true, ...sum(first.usage, retry.usage) };
+    parsed = parseAnswer(retry.text);
+  }
+
+  if (parsed.error) {
+    const err = new Error(`${metric} specialist gave an invalid answer twice: ${parsed.error}`);
+    err.usage = usage;
+    throw err;
+  }
+  return { answer: parsed.answer, usage };
 }

@@ -5,4 +5,4 @@ node_modules
 before.json
 after*.json
 single.json
-multi.json
+multi.jsonreports/
