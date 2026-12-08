@@ -15,6 +15,7 @@ export async function diagnose(input) {
       mcpServers: { lab: labServer, crux: cruxServer },
       allowedTools: ["mcp__lab__*", "mcp__crux__*"],
       maxTurns: 10,
+      tools: [], // no built-in Claude Code tools: only our MCP tools
     },
   })) {
     if (msg.type === "result") {

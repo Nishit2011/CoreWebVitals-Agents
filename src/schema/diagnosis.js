@@ -7,7 +7,7 @@ export const DiagnosisInput = z.object({
   device: z.enum(["mobile", "desktop"]),
 });
 
-const MetricDiagnosis = z.object({
+export const MetricDiagnosis = z.object({
   metric: z.enum(["LCP", "INP", "CLS"]),
   value: z.number().nullable(),        // ms for LCP/INP, unitless for CLS
   source: z.enum(["lab", "field"]),

@@ -4,3 +4,5 @@ node_modules
 node_modules
 before.json
 after*.json
+single.json
+multi.json
