@@ -80,3 +80,59 @@ export async function summarizeTrace(traceEvents, describeNode = async () => nul
 
   return { lcp, cls, longTasks: longTaskSummary, failedInsights };
 }
+
+
+// INP: one entry per scripted interaction, with its sub-parts and the long tasks around it.
+// `labels` are the names of the clicked elements, in the order they were clicked.
+// Each tap is named by the `cwv-tap:<selector>` marker that runInteractionTrace puts in the trace just before it.
+export async function summarizeInteractions(traceEvents) {
+  const model = Trace.TraceModel.Model.createWithAllHandlers();
+  await model.parse(traceEvents);
+  const parsed = model.parsedTrace();
+
+  // A tap fires several events (pointerdown, pointerup, click) that share one interactionId.
+  // The slowest of them is that interaction's latency.
+  const byId = new Map();
+  for (const e of parsed.data.UserInteractions.interactionEvents) {
+    if (e.type.startsWith("key")) continue; // we only script taps; ignore the Escape presses between them
+    const cur = byId.get(e.interactionId);
+    if (!cur || e.dur > cur.dur) byId.set(e.interactionId, e);
+  }
+  const events = [...byId.values()].sort((a, b) => a.ts - b.ts);
+  if (!events.length) return { labInpMs: null, interactions: [], note: "No interactions were recorded." };
+
+  const pid = events[0].pid;
+  const mainTid = traceEvents.find((e) => e.name === "thread_name" && e.args?.name === "CrRendererMain" && e.pid === pid)?.tid;
+  const main = traceEvents.filter((e) => e.ph === "X" && e.pid === pid && (mainTid == null || e.tid === mainTid));
+
+  // Which code ran inside a task: script URLs (with function names) first, then the DOM events whose handlers did real work.
+  const scriptsIn = (t) => {
+    const inside = main.filter((e) => e.ts >= t.ts && e.ts < t.ts + t.dur);
+    const code = inside.filter((e) => (e.name === "FunctionCall" || e.name === "EvaluateScript") && e.args?.data?.url)
+      .map((e) => (e.args.data.functionName ? `${e.args.data.functionName} @ ${e.args.data.url}` : e.args.data.url));
+    const events = inside.filter((e) => e.name === "EventDispatch" && e.dur > 5_000)
+      .sort((a, b) => b.dur - a.dur).map((e) => `event:${e.args?.data?.type} (${ms(e.dur)} ms)`);
+    return [...new Set([...code, ...events])].slice(0, 4);
+  };
+
+    const markers = traceEvents
+    .filter((e) => e.name === "TimeStamp" && e.args?.data?.message?.startsWith("cwv-tap:"))
+    .sort((a, b) => a.ts - b.ts);
+  const targetOf = (e) => markers.filter((m) => m.ts <= e.ts).at(-1)?.args.data.message.slice(8) ?? "unknown";
+
+  const interactions = events.map((e) => {
+    const durMs = ms(e.dur);
+    const inputDelay = e.inputDelay != null ? ms(e.inputDelay) : null;
+    const processing = e.mainThreadHandling != null ? ms(e.mainThreadHandling) : null;
+    const presentationDelay = e.presentationDelay != null ? ms(e.presentationDelay) : null;
+
+    const overlap = main.filter((t) => t.name === "RunTask" && t.dur > 50_000 &&
+      t.ts < e.ts + e.dur && t.ts + t.dur > e.ts)
+      .sort((a, b) => b.dur - a.dur).slice(0, 3)
+      .map((t) => ({ durationMs: ms(t.dur), scripts: scriptsIn(t) }));
+
+    return { target: targetOf(e), latencyMs: durMs, subpartsMs: { inputDelay, processing, presentationDelay }, longTasks: overlap };
+  });
+  const worst = interactions.reduce((a, b) => (b.latencyMs > a.latencyMs ? b : a));
+  return { labInpMs: worst.latencyMs, worstTarget: worst.target, interactions };
+}
