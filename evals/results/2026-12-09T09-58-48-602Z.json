@@ -1,0 +1,75 @@
+{
+  "passed": 4,
+  "total": 4,
+  "costUsd": 0.11929764999999999,
+  "results": [
+    {
+      "case": "lcp-lazy-hero",
+      "metric": "LCP",
+      "planted": "LCP hero image has loading=\"lazy\"",
+      "seconds": 28,
+      "pass": true,
+      "checks": {
+        "flagged": true,
+        "labSource": true,
+        "rightCause": true
+      },
+      "value": 3104,
+      "rating": "needs-improvement",
+      "confidence": "medium",
+      "rootCause": "The LCP hero image takes too long to download. loadDuration is 2461 ms of the 3104 ms LCP, while the next largest sub-part is ttfb at 565 ms. Discovery is not the problem: loadDelay is only 75 ms and the image is in the initial HTML and not lazy-loaded.",
+      "costUsd": 0.03259235
+    },
+    {
+      "case": "lcp-render-blocking",
+      "metric": "LCP",
+      "planted": "slow stylesheet in <head> blocks rendering",
+      "seconds": 36,
+      "pass": true,
+      "checks": {
+        "flagged": true,
+        "labSource": true,
+        "rightCause": true
+      },
+      "value": 3161,
+      "rating": "needs-improvement",
+      "confidence": "medium",
+      "rootCause": "Render delay dominates the LCP. The H1 text element is painted 2597 ms after its resource is available, which is 82% of the 3161 ms lab LCP. The failed RenderBlocking insight accounts for 564 ms of savings, so render-blocking resources are a confirmed contributor but not the full explanation. The remaining render delay is not attributed to a specific cause in the supplied facts.",
+      "costUsd": 0.02511615
+    },
+    {
+      "case": "cls-unsized-images",
+      "metric": "CLS",
+      "planted": "images without width/height load late",
+      "seconds": 34,
+      "pass": true,
+      "checks": {
+        "flagged": true,
+        "labSource": true,
+        "rightCause": true
+      },
+      "value": 0.1313,
+      "rating": "needs-improvement",
+      "confidence": "medium",
+      "rootCause": "An unsized image (http://localhost:4173/slow/photo.svg?delay=1200) loads late and pushes down the paragraphs below it. The largest shift, at 1861 ms, scores 0.1051 and moves two P elements. This is the main contributor to the lab CLS of 0.1313.",
+      "costUsd": 0.026372625
+    },
+    {
+      "case": "inp-heavy-click",
+      "metric": "INP",
+      "planted": "\"Add to Bag\" click handler blocks for 300 ms",
+      "seconds": 37,
+      "pass": true,
+      "checks": {
+        "flagged": true,
+        "labSource": true,
+        "rightCause": true
+      },
+      "value": 344,
+      "rating": "needs-improvement",
+      "confidence": "high",
+      "rootCause": "The 'Add to Bag' button's click handler does slow, synchronous work on the main thread. Processing takes 313 ms of the 344 ms interaction (lab), so a long JavaScript handler is the cause. Input delay before the handler and rendering after it are both small.",
+      "costUsd": 0.035216525
+    }
+  ]
+}

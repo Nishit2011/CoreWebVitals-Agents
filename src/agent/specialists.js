@@ -12,6 +12,8 @@ Never invent evidence.`;
 export const SPECIALISTS = {
   LCP: {
     maxTurns: 2, // no tools: read the facts, answer
+    maxBudgetUsd: 0.05, // hard cost cap; this specialist normally costs about $0.02-0.035
+    model: "claude-haiku-5-5", // single-turn, no tools: a small model should do; evals decide
     playbook: `You diagnose Largest Contentful Paint (LCP) only. Threshold 2500 ms, poor above 4000 ms.
 Facts: field.LCP (real-user p75 ms, null if CrUX has no data); lab.lcp {valueMs, element, isImage, imageUrl, imageDiscovery, subpartsMs}; lab.failedInsights.
 0. For an image LCP, check lab.lcp.imageDiscovery first. notLazyLoaded: false means the LCP image has loading="lazy": always name this as a root cause, because it delays the request. inInitialHtml: false means the image is not in the HTML (CSS background or injected by JS). fetchpriorityHigh: false means it could load sooner with fetchpriority="high".
@@ -26,6 +28,8 @@ Confidence "high" only when one sub-part clearly dominates and an insight suppor
   },
   CLS: {
     maxTurns: 2,
+    maxBudgetUsd: 0.05,
+    model: "claude-haiku-5-5",
     playbook: `You diagnose Cumulative Layout Shift (CLS) only. Threshold 0.1, poor above 0.25.
 Facts: field.CLS (real-user p75, null if no CrUX data); lab.cls {value, worstClusterScore, topShifts[{atMs, score, movedElements, likelyCauses}]}; lab.failedInsights.
 1. The highest-scoring shift and its likelyCauses point to the fix:
@@ -38,6 +42,7 @@ Facts: field.CLS (real-user p75, null if no CrUX data); lab.cls {value, worstClu
   },
   INP: {
     maxTurns: 6, // list targets, trace taps, answer
+    maxBudgetUsd: 0.1, // normally about $0.03-0.055
     playbook: `You diagnose Interaction to Next Paint (INP) only. Threshold 200 ms, poor above 500 ms.
 Facts: url, device; field.INP (real-user p75 ms, null if no CrUX data); lab.longTasks from the page load (context only, not proof of INP).
 1. Call list_interactions. Pick up to 5 targets a real user is likely to tap (main menu, search, tabs, add-to-cart, accordions). Skip skip-links and decorative controls.
@@ -52,21 +57,29 @@ Always state in the evidence whether the value came from field or lab.`,
 async function ask(prompt, options) {
   const started = Date.now();
   let text = "";
+  let subtype = "error_no_result";
   let usage = { turns: 0, inputTokens: 0, outputTokens: 0, costUsd: 0, seconds: 0 };
-  for await (const msg of query({ prompt, options })) {
-    if (msg.type === "result") {
-      const u = msg.usage ?? {};
-      usage = {
-        turns: msg.num_turns,
-        inputTokens: (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0),
-        outputTokens: u.output_tokens ?? 0,
-        costUsd: msg.total_cost_usd ?? 0,
-        seconds: (Date.now() - started) / 1000,
-      };
-      if (msg.subtype === "success") text = msg.result;
+  try {
+    for await (const msg of query({ prompt, options })) {
+      if (msg.type === "result") {
+        const u = msg.usage ?? {};
+        usage = {
+          turns: msg.num_turns,
+          inputTokens: (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0),
+          outputTokens: u.output_tokens ?? 0,
+          costUsd: msg.total_cost_usd ?? 0,
+          seconds: (Date.now() - started) / 1000,
+        };
+        subtype = msg.subtype; // "success", or why it stopped: error_max_budget_usd, error_max_turns, ...
+        if (msg.subtype === "success") text = msg.result;
+      }
     }
+  } catch (e) {
+    // The SDK throws after some error results (e.g. "Reached maximum budget").
+    // If we already saw the result message, keep its cost and reason; otherwise it's a real crash.
+    if (subtype === "error_no_result") throw e;
   }
-  return { text, usage };
+  return { text, usage, subtype };
 }
 
 // Pull the JSON object out of the text and check it. Returns { answer } or { error } (never throws).
@@ -100,15 +113,23 @@ export async function runSpecialist(metric, facts, { mcpServers = {}, allowedToo
     allowedTools,
     disallowedTools,
     maxTurns: spec.maxTurns,
+    maxBudgetUsd: spec.maxBudgetUsd,
+    model: spec.model, // undefined = the SDK's default model (INP)
   });
   let usage = { metric, retried: false, ...first.usage };
+  if (first.subtype !== "success") {
+    // Over budget or out of turns: a failed run, not something a format retry can fix.
+    const err = new Error(`${metric} specialist stopped early: ${first.subtype}`);
+    err.usage = { metric, retried: false, ...first.usage };
+    throw err;
+  }
   let parsed = parseAnswer(first.text);
 
   if (parsed.error) {
     // The retry only fixes the format: no tools, one turn, the earlier answer and the error as input.
     const retry = await ask(
       `Your previous answer was rejected by the schema check.\n\nError:\n${parsed.error}\n\nPrevious answer:\n${first.text}\n\nReturn the corrected JSON object only.`,
-      { systemPrompt, tools: [], maxTurns: 1 }
+      { systemPrompt, tools: [], maxTurns: 1, maxBudgetUsd: 0.03 }
     );
     usage = { metric, retried: true, ...sum(first.usage, retry.usage) };
     parsed = parseAnswer(retry.text);

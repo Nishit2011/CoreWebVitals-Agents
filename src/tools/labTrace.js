@@ -2,7 +2,7 @@ import puppeteer, { KnownDevices, PredefinedNetworkConditions } from "puppeteer"
 import { summarizeTrace } from "./traceSummary.js";
 
 // Cold-load trace in a real Chrome, summarised in code. Returns facts, never raw events.
-export async function runLabTrace(url, device) {
+async function traceOnce(url, device) {
   const browser = await puppeteer.launch({ headless: true, executablePath: process.env.CHROME_PATH || undefined });
   try {
     const page = await browser.newPage();
@@ -40,6 +40,23 @@ export async function runLabTrace(url, device) {
   } finally {
     await browser.close();
   }
+}
+
+// Lab numbers are noisy, so run several cold loads and keep the median run for each metric (CLAUDE.md rule 8).
+// LCP facts (and long tasks, insights) come from the median-LCP run; CLS facts from the median-CLS run.
+// LAB_RUNS=1 in the environment gives a single quick run.
+export async function runLabTrace(url, device, runs = Number(process.env.LAB_RUNS ?? 3)) {
+  const results = [];
+  for (let i = 0; i < runs; i++) results.push(await traceOnce(url, device)); // one at a time: parallel runs would compete for CPU
+  const median = (key) => [...results].sort((a, b) => (key(a) ?? Infinity) - (key(b) ?? Infinity))[Math.floor(results.length / 2)];
+  const lcpRun = median((r) => r.lcp.valueMs);
+  const clsRun = median((r) => r.cls.value);
+  return {
+    ...lcpRun,
+    cls: clsRun.cls,
+    runs,
+    allRuns: { lcpMs: results.map((r) => r.lcp.valueMs), cls: results.map((r) => r.cls.value) },
+  };
 }
 
 // The same trace categories the DevTools Performance panel records
