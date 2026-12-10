@@ -1,0 +1,26 @@
+[
+  {
+    "id": "23ed7f6a",
+    "label": "Victoria's Secret",
+    "url": "https://www.victoriassecret.com/us/",
+    "devices": [
+      "desktop"
+    ]
+  },
+  {
+    "id": "b95086ff",
+    "label": "Nike-India",
+    "url": "https://www.nike.in/",
+    "devices": [
+      "desktop"
+    ]
+  },
+  {
+    "id": "147dd044",
+    "label": "Adidas",
+    "url": "https://www.adidas.co.in/",
+    "devices": [
+      "desktop"
+    ]
+  }
+]
