@@ -1,0 +1,75 @@
+{
+  "passed": 4,
+  "total": 4,
+  "costUsd": 0.116167945,
+  "results": [
+    {
+      "case": "lcp-lazy-hero",
+      "metric": "LCP",
+      "planted": "LCP hero image has loading=\"lazy\"",
+      "seconds": 28,
+      "pass": true,
+      "checks": {
+        "flagged": true,
+        "labSource": true,
+        "rightCause": true
+      },
+      "value": 3100,
+      "rating": "needs-improvement",
+      "confidence": "medium",
+      "rootCause": "The LCP image (IMG.hero) is slow to download: loadDuration is 2461 ms of the 3100 ms LCP, the largest sub-part. The image is also lazy-loaded (loading=\"lazy\"), which delays its request, and it lacks fetchpriority=\"high\", so the browser does not prioritise it.",
+      "costUsd": 0.0320504
+    },
+    {
+      "case": "lcp-render-blocking",
+      "metric": "LCP",
+      "planted": "slow stylesheet in <head> blocks rendering",
+      "seconds": 36,
+      "pass": true,
+      "checks": {
+        "flagged": true,
+        "labSource": true,
+        "rightCause": true
+      },
+      "value": 3157,
+      "rating": "needs-improvement",
+      "confidence": "medium",
+      "rootCause": "Render delay dominates the LCP. The H1 text is painted about 2592 ms after its resources are ready, far more than TTFB (565 ms) or load delay. The RenderBlocking insight shows render-blocking resources that account for about 541 ms of LCP savings, so they explain only part of the render delay. The rest is not attributed by the available evidence.",
+      "costUsd": 0.02427264
+    },
+    {
+      "case": "cls-unsized-images",
+      "metric": "CLS",
+      "planted": "images without width/height load late",
+      "seconds": 32,
+      "pass": true,
+      "checks": {
+        "flagged": true,
+        "labSource": true,
+        "rightCause": true
+      },
+      "value": 0.1313,
+      "rating": "needs-improvement",
+      "confidence": "medium",
+      "rootCause": "An image without reserved dimensions (/slow/photo.svg) loads late and pushes content down. The largest shift (score 0.1051 at 1855 ms) moved two P elements, and the likely cause is the unsized image. The lab CLS of 0.1313 is above the 0.1 threshold, though below the 0.25 poor cutoff.",
+      "costUsd": 0.02430239
+    },
+    {
+      "case": "inp-heavy-click",
+      "metric": "INP",
+      "planted": "\"Add to Bag\" click handler blocks for 300 ms",
+      "seconds": 35,
+      "pass": true,
+      "checks": {
+        "flagged": true,
+        "labSource": true,
+        "rightCause": true
+      },
+      "value": 340,
+      "rating": "needs-improvement",
+      "confidence": "high",
+      "rootCause": "The 'Add to Bag' button (#add-to-bag) has a slow click handler. An inline script on /inp-heavy-click runs a click listener that takes about 303 ms. This blocks the main thread inside the handler, so the next paint is delayed.",
+      "costUsd": 0.035542515
+    }
+  ]
+}

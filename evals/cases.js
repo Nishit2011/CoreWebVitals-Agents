@@ -5,6 +5,7 @@ export const CASES = [
     metric: "LCP",
     planted: "LCP hero image has loading=\"lazy\"",
     cause: /lazy/i,
+    denies: /not lazy|isn't lazy|is not lazy/i,
   },
   {
     name: "lcp-render-blocking",
@@ -29,11 +30,11 @@ export const CASES = [
 // Score one report against its case. Every check must pass.
 export function score(testCase, report) {
   const m = report.metrics.find((x) => x.metric === testCase.metric);
-  const text = `${m.rootCause}\n${m.fix}`;
+  const text = m.rootCause; // the cause must be in the diagnosis itself, not only in the fix
   const checks = {
     flagged: m.rating !== "good" && m.rating !== "unknown", // the planted bug must make the metric fail
     labSource: m.source === "lab", // localhost has no CrUX data, so the value must come from the lab
-    rightCause: testCase.cause.test(text),
+    rightCause: testCase.cause.test(text) && !(testCase.denies?.test(text) ?? false),
   };
   return { pass: Object.values(checks).every(Boolean), checks, value: m.value, rating: m.rating, confidence: m.confidence, rootCause: m.rootCause };
 }

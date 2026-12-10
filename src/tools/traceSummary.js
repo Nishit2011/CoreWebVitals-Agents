@@ -5,10 +5,10 @@ polyfillDOMRect(); // trace_engine expects the browser's DOMRect
 
 const ms = (us) => Math.round(us / 1000); // trace timestamps are in microseconds
 
-// For an image LCP: the three things that make it load early. false = a likely cause of load delay.
+// For an image LCP: how it was discovered. lazyLoaded: true or inInitialHtml/fetchpriorityHigh: false = likely load delay.
 const discovery = (c) => c && {
   inInitialHtml: c.requestDiscoverable?.value ?? null,
-  notLazyLoaded: c.eagerlyLoaded?.value ?? null,
+  lazyLoaded: c.eagerlyLoaded?.value == null ? null : !c.eagerlyLoaded.value, // positive wording: models misread double negatives
   fetchpriorityHigh: c.priorityHinted?.value ?? null,
 };
 
