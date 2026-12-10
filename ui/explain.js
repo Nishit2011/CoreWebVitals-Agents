@@ -35,7 +35,9 @@ export const RATING = {
   good: { label: "Good", icon: "✓" },
   "needs-improvement": { label: "Needs work", icon: "!" },
   poor: { label: "Poor", icon: "✕" },
+  unknown: { label: "No data", icon: "?" },
 };
+export const ratingOf = (r) => RATING[r] ?? RATING.unknown;
 
 export const fmt = (metric, v) => {
   if (v == null) return "—";

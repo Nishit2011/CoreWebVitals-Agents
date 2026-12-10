@@ -22,5 +22,13 @@
     "devices": [
       "desktop"
     ]
+  },
+  {
+    "id": "5f98d2df",
+    "label": "Amazon-India",
+    "url": "https://amazon.in/",
+    "devices": [
+      "mobile"
+    ]
   }
 ]

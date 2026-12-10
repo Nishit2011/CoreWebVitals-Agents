@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { METRICS, RATING, fmt } from "./explain.js";
+import { METRICS, ratingOf, fmt } from "./explain.js";
 
 // Where a value sits on Google's good / needs work / poor scale. The scale ends at 1.5x the "poor" line.
 export function ZoneBar({ metric, value }) {
@@ -39,7 +39,7 @@ export function TrendChart({ metric, points, height = 140, compact = false }) {
   const H = height;
   const pad = compact ? { l: 4, r: 4, t: 8, b: 8 } : { l: 44, r: 12, t: 12, b: 24 };
   const { good } = METRICS[metric];
-  if (points.length === 0) return <div className="chart-empty">No runs yet</div>;
+  if (points.length === 0) return <div className="chart-empty">Nothing to chart yet</div>;
 
   const values = points.map((p) => p.value);
   const top = Math.max(good * 1.3, ...values) * 1.1;
@@ -78,7 +78,7 @@ export function TrendChart({ metric, points, height = 140, compact = false }) {
       </svg>
       {h && (
         <div className="tooltip" style={{ left: `${(x(hover) / W) * 100}%` }}>
-          <strong>{fmt(metric, h.value)}</strong> · {RATING[h.rating].label}
+          <strong>{fmt(metric, h.value)}</strong> · {ratingOf(h.rating).label}
           <div>{new Date(h.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</div>
         </div>
       )}
