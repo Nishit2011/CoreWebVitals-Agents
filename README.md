@@ -43,6 +43,26 @@ node scripts/approve.js reports/<report>.json          # approve proposed fixes
 node scripts/verify.js reports/approvals/<report>.json # re-measure and confirm
 ```
 
+### Observability (OpenTelemetry)
+
+Every run can emit a trace: one root span per diagnosis, with child spans for the evidence gathering (CrUX, each Chrome trace run), each specialist agent (model, tokens, cost, stop reason, retry), and **every tool call** the model makes (`execute_tool <name>`: arguments, duration, result size, errors). Span names and `gen_ai.*` attributes follow the OpenTelemetry GenAI conventions; project-specific ones are prefixed `cwv.`.
+
+```bash
+# local Jaeger: UI at http://localhost:16686
+docker run --rm -p 16686:16686 -p 4318:4318 jaegertracing/all-in-one
+
+OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 node scripts/run.js https://web.dev/ mobile --multi
+```
+
+| Env var | Effect |
+|---|---|
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | Send traces to any OTLP/HTTP collector (Jaeger, Tempo, Honeycomb, ...). `OTEL_EXPORTER_OTLP_HEADERS` is honoured for auth. |
+| `OTEL_TRACES_EXPORTER=console` | Print spans to the terminal instead (or as well). |
+| `OTEL_SERVICE_NAME` | Defaults to `corewebvitals-agents`. |
+| `OTEL_CAPTURE_CONTENT=1` | Also record tool results and agent answers (truncated to 4 KB). Off by default. |
+
+With none of these set, telemetry is a no-op. `scripts/run.js` prints the `[trace]` id, and eval rows and queue jobs carry a `traceId`, so a failed eval can be opened straight in the trace UI.
+
 Thresholds used: **LCP ≤ 2.5 s, INP ≤ 200 ms, CLS ≤ 0.1**.
 
 ## Status

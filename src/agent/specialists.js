@@ -1,6 +1,7 @@
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
 import { SpecialistAnswer } from "../schema/diagnosis.js";
+import { withSpan, content, captureContent } from "../telemetry.js";
 
 // Shared rules for every specialist's final answer. Value, source, threshold and rating are set by code.
 const output = (metric) => `
@@ -54,13 +55,32 @@ Always state in the evidence whether the value came from field or lab.`,
 };
 
 // One query() call. Returns the final text and what it cost.
-async function ask(prompt, options) {
+// Traced as one "invoke_agent" span: model, tokens, cost, stop reason, and an event per model turn
+// listing the tools it asked for. The tool calls themselves are child spans (see traceTool).
+function ask(prompt, options, label) {
+  return withSpan(`invoke_agent ${label}`, {
+    "gen_ai.operation.name": "invoke_agent",
+    "gen_ai.agent.name": label,
+    "gen_ai.request.model": options.model ?? "sdk-default",
+    "cwv.agent.max_turns": options.maxTurns,
+    "cwv.agent.max_budget_usd": options.maxBudgetUsd,
+  }, (span) => askInner(prompt, options, span));
+}
+
+async function askInner(prompt, options, span) {
   const started = Date.now();
   let text = "";
   let subtype = "error_no_result";
   let usage = { turns: 0, inputTokens: 0, outputTokens: 0, costUsd: 0, seconds: 0 };
   try {
     for await (const msg of query({ prompt, options })) {
+      if (msg.type === "assistant") {
+        const blocks = msg.message?.content ?? [];
+        span.addEvent("assistant_turn", {
+          "gen_ai.response.model": msg.message?.model ?? "",
+          "cwv.turn.tool_calls": blocks.filter((b) => b.type === "tool_use").map((b) => b.name),
+        });
+      }
       if (msg.type === "result") {
         const u = msg.usage ?? {};
         usage = {
@@ -79,6 +99,14 @@ async function ask(prompt, options) {
     // If we already saw the result message, keep its cost and reason; otherwise it's a real crash.
     if (subtype === "error_no_result") throw e;
   }
+  span.setAttributes({
+    "gen_ai.usage.input_tokens": usage.inputTokens,
+    "gen_ai.usage.output_tokens": usage.outputTokens,
+    "cwv.agent.turns": usage.turns,
+    "cwv.agent.cost_usd": usage.costUsd,
+    "cwv.agent.stop_reason": subtype,
+  });
+  if (captureContent()) span.setAttribute("gen_ai.output.messages", content(text));
   return { text, usage, subtype };
 }
 
@@ -102,20 +130,29 @@ const sum = (a, b) => ({
 
 // Run one specialist over its slice of the facts.
 // A bad answer gets one retry with the exact validation error; a second bad answer throws.
-export async function runSpecialist(metric, facts, { mcpServers = {}, allowedTools = [], disallowedTools = [] } = {}) {
+// mcpServers may be a function: it runs inside the specialist's span, so the tool spans nest under it.
+export function runSpecialist(metric, facts, opts = {}) {
+  return withSpan(`specialist ${metric}`, { "cwv.metric": metric, "cwv.url": facts.url, "cwv.device": facts.device }, async (span) => {
+    const out = await runSpecialistInner(metric, facts, opts);
+    span.setAttributes({ "cwv.agent.retried": out.usage.retried, "cwv.answer.confidence": out.answer.confidence });
+    return out;
+  });
+}
+
+async function runSpecialistInner(metric, facts, { mcpServers = {}, allowedTools = [], disallowedTools = [] } = {}) {
   const spec = SPECIALISTS[metric];
   const systemPrompt = spec.playbook + "\n" + output(metric);
 
   const first = await ask(`Facts, pre-digested by code:\n${JSON.stringify(facts)}`, {
     systemPrompt,
     tools: [], // no built-in Claude Code tools (Bash, Read, ...): only our MCP tools, if any
-    mcpServers,
+    mcpServers: typeof mcpServers === "function" ? mcpServers() : mcpServers,
     allowedTools,
     disallowedTools,
     maxTurns: spec.maxTurns,
     maxBudgetUsd: spec.maxBudgetUsd,
     model: spec.model, // undefined = the SDK's default model (INP)
-  });
+  }, `${metric}`);
   let usage = { metric, retried: false, ...first.usage };
   if (first.subtype !== "success") {
     // Over budget or out of turns: a failed run, not something a format retry can fix.
@@ -129,7 +166,8 @@ export async function runSpecialist(metric, facts, { mcpServers = {}, allowedToo
     // The retry only fixes the format: no tools, one turn, the earlier answer and the error as input.
     const retry = await ask(
       `Your previous answer was rejected by the schema check.\n\nError:\n${parsed.error}\n\nPrevious answer:\n${first.text}\n\nReturn the corrected JSON object only.`,
-      { systemPrompt, tools: [], maxTurns: 1, maxBudgetUsd: 0.03 }
+      { systemPrompt, tools: [], maxTurns: 1, maxBudgetUsd: 0.03 },
+      `${metric}.retry`
     );
     usage = { metric, retried: true, ...sum(first.usage, retry.usage) };
     parsed = parseAnswer(retry.text);

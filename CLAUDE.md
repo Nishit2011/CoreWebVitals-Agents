@@ -71,6 +71,14 @@ The Zod schema is the single source of truth for this contract. Every agent's fi
 7. **Fixes are human-approved.** The agent proposes; a person approves; the agent re-traces to confirm the fix worked (e.g. the `RenderBlocking` insight is gone).
 8. **Lab numbers are noisy.** For production runs, emulate throttled CPU/network on mobile, take the median of 3 traces, and cap tokens per run.
 
+## Observability
+
+Agents are traced with OpenTelemetry (`src/telemetry.js`); see the README for how to turn it on. Rules:
+
+- Wrap every new MCP tool handler in `traceTool(server, name, handler)`, and every new agent call in a span (`withSpan`), so each tool call and agent run shows up in the trace.
+- Create MCP servers inside the span they belong to (tool spans attach to the context active at creation).
+- Never put raw traces or secrets in span attributes. Tool results are recorded only when `OTEL_CAPTURE_CONTENT=1`, truncated.
+
 ## Plan
 
 The step-by-step build plan lives in [`TODO.md`](./TODO.md). Keep it up to date as steps are completed.

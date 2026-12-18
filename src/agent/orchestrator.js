@@ -5,15 +5,54 @@ import { getFieldData } from "../tools/crux.js";
 import { runLabTrace } from "../tools/labTrace.js";
 import { createLabServer } from "./labTool.js";
 import { runSpecialist } from "./specialists.js";
+import { withSpan, traceIdOf, fail } from "../telemetry.js";
 
 // Controller: code gathers evidence once, specialists reason in parallel, code merges and validates.
-// Returns { ok: true, report, usage } or, for a failed run, { ok: false, errors, usage }.
+// Returns { ok: true, report, usage, traceId } or, for a failed run, { ok: false, errors, usage, traceId }.
+// traceId is null unless OpenTelemetry is on (see src/telemetry.js).
 export async function diagnoseMulti(input) {
   const { url, device } = DiagnosisInput.parse(input);
+  return withSpan("diagnosis multi", {
+    "gen_ai.operation.name": "invoke_agent",
+    "gen_ai.agent.name": "orchestrator",
+    "cwv.url": url,
+    "cwv.device": device,
+    "cwv.mode": "multi",
+  }, async (span) => {
+    const result = await runDiagnosis(url, device);
+    const costUsd = (result.usage ?? []).reduce((s, u) => s + u.costUsd, 0);
+    span.setAttributes({
+      "cwv.run.ok": result.ok,
+      "cwv.agent.cost_usd": costUsd,
+      "gen_ai.usage.input_tokens": (result.usage ?? []).reduce((s, u) => s + u.inputTokens, 0),
+      "gen_ai.usage.output_tokens": (result.usage ?? []).reduce((s, u) => s + u.outputTokens, 0),
+    });
+    if (result.ok) {
+      for (const m of result.report.metrics) span.setAttribute(`cwv.result.${m.metric}`, `${m.rating} ${m.value ?? "n/a"} (${m.source})`);
+    } else {
+      // A run that fails validation or a specialist is a failed run: make it show red in the trace UI.
+      fail(span, new Error(result.errors.join("; ")));
+    }
+    return { ...result, traceId: traceIdOf(span) };
+  });
+}
+
+async function runDiagnosis(url, device) {
   const started = Date.now();
 
   // 1. Evidence, gathered once by code (no LLM).
-  const [crux, lab] = await Promise.all([getFieldData(url, device), runLabTrace(url, device)]);
+  const [crux, lab] = await Promise.all([
+    withSpan("evidence crux", { "cwv.evidence": "field" }, async (s) => {
+      const r = await getFieldData(url, device);
+      s.setAttribute("cwv.crux.has_data", r != null);
+      return r;
+    }),
+    withSpan("evidence lab_trace", { "cwv.evidence": "lab" }, async (s) => {
+      const r = await runLabTrace(url, device);
+      s.setAttributes({ "cwv.lab.runs": r.runs, "cwv.lab.trace_events": r.traceEventCount, "cwv.lab.throttling": r.throttling });
+      return r;
+    }),
+  ]);
   const field = crux ?? { LCP: null, INP: null, CLS: null };
   const evidenceSeconds = (Date.now() - started) / 1000;
 
@@ -22,7 +61,8 @@ export async function diagnoseMulti(input) {
   const lcp = measured("LCP", field.LCP, lab.lcp.valueMs);
   const cls = measured("CLS", field.CLS, lab.cls.value);
   let labInp = null;
-  const inpServer = createLabServer({
+  // A function, so the server (and its tool-call spans) is created inside the INP specialist's span.
+  const inpServer = () => createLabServer({
     onInteractions: (r) => { if (r.labInpMs != null) labInp = Math.max(labInp ?? 0, r.labInpMs); },
   });
 
@@ -41,7 +81,7 @@ export async function diagnoseMulti(input) {
       url, device, measured: measured("INP", field.INP, null), field: { INP: field.INP },
       lab: { throttling: lab.throttling, longTasks: lab.longTasks },
     }, {
-      mcpServers: { lab: inpServer },
+      mcpServers: () => ({ lab: inpServer() }),
       allowedTools: ["mcp__lab__list_interactions", "mcp__lab__run_interaction_trace"],
       disallowedTools: ["mcp__lab__run_lab_trace"], // the load trace already ran
     }),

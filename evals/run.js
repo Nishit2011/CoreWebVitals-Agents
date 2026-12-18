@@ -2,6 +2,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { diagnoseMulti } from "../src/agent/orchestrator.js";
 import { startEvalServer } from "./server.js";
 import { CASES, score } from "./cases.js";
+import { shutdownTelemetry } from "../src/telemetry.js";
 
 // Usage: npm run evals            (all cases)
 //        npm run evals -- lcp     (only cases whose name contains "lcp")
@@ -17,8 +18,8 @@ for (const c of cases) {
     const result = await diagnoseMulti({ url: `http://localhost:4173/${c.name}`, device: "mobile" });
     const costUsd = (result.usage ?? []).reduce((s, u) => s + u.costUsd, 0);
     row = result.ok
-      ? { ...score(c, result.report), costUsd }
-      : { pass: false, error: `failed run: ${result.errors.join("; ")}`, costUsd };
+      ? { ...score(c, result.report), costUsd, traceId: result.traceId }
+      : { pass: false, error: `failed run: ${result.errors.join("; ")}`, costUsd, traceId: result.traceId };
   } catch (e) {
     row = { pass: false, error: e.message, costUsd: 0 };
   }
@@ -28,6 +29,7 @@ for (const c of cases) {
   console.error(`${row.pass ? "PASS" : "FAIL"}  ${c.name.padEnd(22)} ${c.metric} ${String(row.value ?? "-").padStart(6)} ${row.rating ?? ""} ${detail ? `<- ${detail}` : ""}`);
 }
 server.close();
+await shutdownTelemetry(); // flush spans
 
 const passed = results.filter((r) => r.pass).length;
 const cost = results.reduce((s, r) => s + r.costUsd, 0);

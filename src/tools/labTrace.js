@@ -1,8 +1,21 @@
 import puppeteer, { KnownDevices, PredefinedNetworkConditions } from "puppeteer";
 import { summarizeTrace } from "./traceSummary.js";
+import { withSpan } from "../telemetry.js";
 
 // Cold-load trace in a real Chrome, summarised in code. Returns facts, never raw events.
-async function traceOnce(url, device) {
+function traceOnce(url, device, run) {
+  return withSpan("lab.trace_run", { "cwv.url": url, "cwv.device": device, "cwv.lab.run": run }, async (span) => {
+    const facts = await traceOnceInner(url, device);
+    span.setAttributes({
+      "cwv.lab.trace_events": facts.traceEventCount,
+      "cwv.lab.lcp_ms": facts.lcp.valueMs ?? -1,
+      "cwv.lab.cls": facts.cls.value ?? -1,
+    });
+    return facts;
+  });
+}
+
+async function traceOnceInner(url, device) {
   const browser = await puppeteer.launch({ headless: true, executablePath: process.env.CHROME_PATH || undefined });
   try {
     const page = await browser.newPage();
@@ -47,7 +60,7 @@ async function traceOnce(url, device) {
 // LAB_RUNS=1 in the environment gives a single quick run.
 export async function runLabTrace(url, device, runs = Number(process.env.LAB_RUNS ?? 3)) {
   const results = [];
-  for (let i = 0; i < runs; i++) results.push(await traceOnce(url, device)); // one at a time: parallel runs would compete for CPU
+  for (let i = 0; i < runs; i++) results.push(await traceOnce(url, device, i + 1)); // one at a time: parallel runs would compete for CPU
   const median = (key) => [...results].sort((a, b) => (key(a) ?? Infinity) - (key(b) ?? Infinity))[Math.floor(results.length / 2)];
   const lcpRun = median((r) => r.lcp.valueMs);
   const clsRun = median((r) => r.cls.value);

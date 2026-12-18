@@ -34,6 +34,7 @@ async function pump() {
     const { diagnoseMulti } = await import(pathToFileURL(resolve("src/agent/orchestrator.js")).href);
     const result = await diagnoseMulti({ url: job.url, device: job.device });
     job.report = await saveRun(result, { url: job.url, device: job.device, mode: "multi" });
+    job.traceId = result.traceId ?? undefined;
     job.costUsd = (result.usage ?? []).reduce((s, u) => s + u.costUsd, 0);
     job.status = result.ok ? "done" : "failed";
     if (!result.ok) job.errors = result.errors;
