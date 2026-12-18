@@ -1,3 +1,4 @@
+import { withSpan, fail } from "../telemetry.js";
 // HTTP helpers for the agentic audit: fetch as a given client, count redirects, time the first byte,
 // and recognise bot-protection challenge pages.
 
@@ -6,7 +7,18 @@ export const BROWSER_UA =
 
 const MAX_BODY = 5 * 1024 * 1024; // read at most 5 MB of any response
 
-export async function probe(url, { ua = BROWSER_UA, accept = "text/html,application/xhtml+xml,*/*;q=0.8", timeoutMs = 15000, maxRedirects = 6 } = {}) {
+// One span per probe. probe() never throws (a failed request comes back as status 0 + error), so the span
+// is marked as an error here when that happens.
+export function probe(url, opts = {}) {
+  return withSpan("http.probe", { "http.request.method": "GET", "url.full": url, "cwv.probe.ua": opts.ua && opts.ua !== BROWSER_UA ? "bot" : "browser" }, async (span) => {
+    const r = await probeInner(url, opts);
+    span.setAttributes({ "http.response.status_code": r.status, "cwv.probe.redirects": r.redirects, "cwv.probe.bytes": r.bytes });
+    if (r.status === 0) fail(span, new Error(r.error ?? "request failed"));
+    return r;
+  });
+}
+
+async function probeInner(url, { ua = BROWSER_UA, accept = "text/html,application/xhtml+xml,*/*;q=0.8", timeoutMs = 15000, maxRedirects = 6 } = {}) {
   const started = performance.now();
   let current = url;
   let redirects = 0;

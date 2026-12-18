@@ -1,3 +1,4 @@
+import { withSpan } from "../telemetry.js";
 import puppeteer from "puppeteer";
 import { probe, outcomeOf, BROWSER_UA } from "./probe.js";
 import { parseRobots, isAllowed } from "./robots.js";
@@ -36,7 +37,16 @@ const kb = (b) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.rou
 const pct = (x) => `${Math.round(x * 100)}%`;
 const list = (xs) => (xs.length <= 2 ? xs.join(" and ") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
 
-export async function runAgenticAudit(inputUrl, { onStage = () => {} } = {}) {
+// Code only, no LLM: traced as one span with an event per stage; each HTTP probe is a child span (see probe.js).
+export function runAgenticAudit(inputUrl, { onStage = () => {} } = {}) {
+  return withSpan("agentic_audit", { "cwv.url": inputUrl, "cwv.mode": "agentic" }, async (span) => {
+    const report = await auditInner(inputUrl, (s) => { span.addEvent("stage", { "cwv.stage": s }); onStage(s); });
+    span.setAttributes({ "cwv.agentic.score": report.score ?? -1, "cwv.agentic.grade": report.grade });
+    return report;
+  });
+}
+
+async function auditInner(inputUrl, onStage) {
   const started = new Date();
 
   // 1. The page itself, as a normal browser would request it.

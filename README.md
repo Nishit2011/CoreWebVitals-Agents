@@ -45,7 +45,7 @@ node scripts/verify.js reports/approvals/<report>.json # re-measure and confirm
 
 ### Observability (OpenTelemetry)
 
-Every run can emit a trace: one root span per diagnosis, with child spans for the evidence gathering (CrUX, each Chrome trace run), each specialist agent (model, tokens, cost, stop reason, retry), and **every tool call** the model makes (`execute_tool <name>`: arguments, duration, result size, errors). Span names and `gen_ai.*` attributes follow the OpenTelemetry GenAI conventions; project-specific ones are prefixed `cwv.`.
+Every run can emit a trace: one root span per diagnosis (and one per Agentic Fitment audit, with a child span per HTTP probe), with child spans for the evidence gathering (CrUX, each Chrome trace run), each specialist agent (model, tokens, cost, stop reason, retry), and **every tool call** the model makes (`execute_tool <name>`: arguments, duration, result size, errors). Span names and `gen_ai.*` attributes follow the OpenTelemetry GenAI conventions; project-specific ones are prefixed `cwv.`.
 
 ```bash
 # local Jaeger: UI at http://localhost:16686
