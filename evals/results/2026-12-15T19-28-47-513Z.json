@@ -1,0 +1,75 @@
+{
+  "passed": 4,
+  "total": 4,
+  "costUsd": 0.119139045,
+  "results": [
+    {
+      "case": "lcp-lazy-hero",
+      "metric": "LCP",
+      "planted": "LCP hero image has loading=\"lazy\"",
+      "seconds": 28,
+      "pass": true,
+      "checks": {
+        "flagged": true,
+        "labSource": true,
+        "rightCause": true
+      },
+      "value": 3101,
+      "rating": "needs-improvement",
+      "confidence": "medium",
+      "rootCause": "The LCP image (IMG.hero) spends most of the LCP time downloading: loadDuration is 2464 ms of 3101 ms. The image is also lazy-loaded (loading=\"lazy\") without fetchpriority=\"high\", which delays its request, though the measured load delay here is small (69 ms).",
+      "costUsd": 0.0318655
+    },
+    {
+      "case": "lcp-render-blocking",
+      "metric": "LCP",
+      "planted": "slow stylesheet in <head> blocks rendering",
+      "seconds": 35,
+      "pass": true,
+      "checks": {
+        "flagged": true,
+        "labSource": true,
+        "rightCause": true
+      },
+      "value": 3148,
+      "rating": "needs-improvement",
+      "confidence": "medium",
+      "rootCause": "Render delay dominates the LCP: the LCP element is a text H1 (not an image), and its render is held up by render-blocking CSS/JS, which accounts for 2584 of the 3148 ms LCP. The RenderBlocking insight confirms this, but its estimated savings (541 ms) cover only part of the render delay, so other render-blocking work or main-thread tasks likely contribute the rest.",
+      "costUsd": 0.02416414
+    },
+    {
+      "case": "cls-unsized-images",
+      "metric": "CLS",
+      "planted": "images without width/height load late",
+      "seconds": 33,
+      "pass": true,
+      "checks": {
+        "flagged": true,
+        "labSource": true,
+        "rightCause": true
+      },
+      "value": 0.1313,
+      "rating": "needs-improvement",
+      "confidence": "medium",
+      "rootCause": "Images without reserved dimensions load late, and their arrival pushes existing content down. The lab CLS of 0.1313 is above the 0.1 threshold. The largest shift (score 0.1051 at 1859 ms) moved two P elements and is attributed to an unsized image at /slow/photo.svg?delay=1200. A smaller shift (0.0263 at 2454 ms) is attributed to a second unsized image at /slow/photo.svg?delay=1800&n=2.",
+      "costUsd": 0.02542989
+    },
+    {
+      "case": "inp-heavy-click",
+      "metric": "INP",
+      "planted": "\"Add to Bag\" click handler blocks for 300 ms",
+      "seconds": 38,
+      "pass": true,
+      "checks": {
+        "flagged": true,
+        "labSource": true,
+        "rightCause": true
+      },
+      "value": 340,
+      "rating": "needs-improvement",
+      "confidence": "high",
+      "rootCause": "The click handler on the 'Add to Bag' button (#add-to-bag) is slow. It runs about 304 ms of synchronous JavaScript inside a 321 ms long task on the main thread. Processing time accounts for most of the interaction latency. Input delay and presentation delay are small, so the problem is not a busy main thread before the tap and not heavy rendering after it.",
+      "costUsd": 0.037679515000000004
+    }
+  ]
+}

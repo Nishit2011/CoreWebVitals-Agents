@@ -1,6 +1,7 @@
 import { Component, useEffect, useState } from "react";
 import { APP_NAME, METRICS, ORDER, ratingOf, fmt, sourceText, confidenceText, firstSentence, explain } from "./explain.js";
 import { ZoneBar, TrendChart, PassRing } from "./charts.jsx";
+import { AgenticPage, AgenticBadge } from "./agentic.jsx";
 
 // ---------- data ----------
 
@@ -40,7 +41,7 @@ const useRoute = () => {
   }, []);
   return route;
 };
-const go = (...parts) => { window.location.hash = "/" + parts.map(encodeURIComponent).join("/"); };
+export const go = (...parts) => { window.location.hash = "/" + parts.map(encodeURIComponent).join("/"); };
 
 // ---------- app ----------
 
@@ -48,11 +49,15 @@ export function App() {
   const route = useRoute();
   const [sites, setSites] = useState(null);
   const [reports, setReports] = useState([]);
+  const [agentic, setAgentic] = useState([]);
   const [jobs, setJobs] = useState([]);
   const [error, setError] = useState(null);
 
   const loadSites = () => api("/sites").then(setSites).catch((e) => setError(e.message));
-  const loadReports = () => api("/reports").then(setReports).catch((e) => setError(e.message));
+  const loadReports = () => {
+    api("/agentic").then(setAgentic).catch(() => {});
+    return api("/reports").then(setReports).catch((e) => setError(e.message));
+  };
 
   useEffect(() => { loadSites(); loadReports(); }, []);
 
@@ -88,7 +93,11 @@ export function App() {
     jobs,
     run: (body) => api("/run", { method: "POST", body: JSON.stringify(body) }).then(() => api("/queue").then(setJobs)).catch((e) => setError(e.message)),
     reportsFor: (site, device) => reports.filter((r) => norm(r.url) === norm(site.url) && (!device || r.device === device)),
-    activeJobs: (site) => jobs.filter((j) => j.siteId === site.id && (j.status === "queued" || j.status === "running")),
+    // Core Web Vitals jobs by default; pass "agentic" for Agentic Fitment audits.
+    activeJobs: (site, kind = "cwv") => jobs.filter((j) => j.siteId === site.id && (j.kind ?? "cwv") === kind && (j.status === "queued" || j.status === "running")),
+    agentic,
+    agenticFor: (site) => agentic.filter((r) => norm(r.url) === norm(site.url)),
+    runAgentic: (siteId) => api("/agentic", { method: "POST", body: JSON.stringify({ siteId }) }).then(() => api("/queue").then(setJobs)).catch((e) => setError(e.message)),
     addSite: async (input) => { const s = await api("/sites", { method: "POST", body: JSON.stringify(input) }); await loadSites(); return s; },
     saveSite: async (id, input) => { await api(`/sites/${id}`, { method: "PUT", body: JSON.stringify(input) }); await loadSites(); },
     removeSite: async (id) => { await api(`/sites/${id}`, { method: "DELETE" }); await loadSites(); },
@@ -99,9 +108,10 @@ export function App() {
   if (sites === null) body = null;
   else if (page === "sites") body = <SitesPage ctx={ctx} />;
   else if (page === "details") body = <DetailsPage ctx={ctx} siteId={a} runName={b} />;
+  else if (page === "agentic") body = <AgenticPage ctx={ctx} siteId={a} />;
   else if (page === "site") body = ctx.sites.length ? <Overview ctx={ctx} siteId={a} device={b} /> : <SitesPage ctx={ctx} />;
   else body = <Landing />;
-  const section = page === "sites" ? "sites" : page === "site" || page === "details" ? "dashboard" : "home";
+  const section = page === "sites" || page === "agentic" ? "sites" : page === "site" || page === "details" ? "dashboard" : "home";
 
   return (
     <div className="shell">
@@ -455,7 +465,7 @@ function SitesPage({ ctx }) {
             <p className="muted">No sites yet. Add one on the right.</p>
           ) : (
             <table className="table">
-              <thead><tr><th>Site</th><th>Devices</th><th>Latest</th><th /></tr></thead>
+              <thead><tr><th>Site</th><th>Core Web Vitals</th><th>Agent fitment</th><th /></tr></thead>
               <tbody>
                 {ctx.sites.map((s) => {
                   const latest = ctx.reportsFor(s)[0];
@@ -466,16 +476,20 @@ function SitesPage({ ctx }) {
                     </td></tr>
                   ) : (
                     <tr key={s.id}>
-                      <td><a className="site-link" href={`#/site/${s.id}`}><Avatar site={s} /><span><strong>{s.label}</strong><span className="muted">{s.url}</span></span></a></td>
-                      <td>{s.devices.join(", ")}</td>
+                      <td><a className="site-link" href={`#/site/${s.id}`}><Avatar site={s} /><span><strong>{s.label}</strong><span className="muted">{s.url} · {s.devices.join(", ")}</span></span></a></td>
                       <td>
                         {busy.length ? <span className="live"><i /> {busy.some((j) => j.status === "running") ? "Assessing…" : "Queued"}</span>
                           : !latest ? <span className="muted">Not checked</span>
                           : !latest.ok ? <span className="bad-text">Last run failed</span>
                           : <span className="dots">{ORDER.map((k) => <span key={k} className={`dotlabel ${metricOf(latest, k)?.rating}`} title={`${METRICS[k].name}: ${fmt(k, metricOf(latest, k)?.value)}`}><i />{k}</span>)}</span>}
                       </td>
+                      <td><AgenticBadge ctx={ctx} site={s} /></td>
                       <td className="right actions">
                         <button className="ghost" disabled={busy.length > 0} onClick={() => ctx.run({ siteId: s.id })}>Assess</button>
+                        <button className="agentic-btn" onClick={() => {
+                          if (!ctx.agenticFor(s).length && !ctx.activeJobs(s, "agentic").length) ctx.runAgentic(s.id);
+                          go("agentic", s.id);
+                        }}>Agentic Fitment</button>
                         <button className="ghost" onClick={() => setEditing(s.id)}>Edit</button>
                         <button className="ghost danger" onClick={() => confirm(`Remove ${s.label}? Its saved reports stay on disk.`) && ctx.removeSite(s.id)}>Remove</button>
                       </td>
